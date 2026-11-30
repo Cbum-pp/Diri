@@ -741,3 +741,31 @@ INSERT INTO `horarios` (`id`, `establecimiento_id`, `dia_semana`, `hora_apertura
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
+
+CREATE TABLE IF NOT EXISTS intentos_acceso (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    correo_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    ip VARCHAR(45) CHARACTER SET ascii NOT NULL,
+    tipo ENUM('login','recuperacion') NOT NULL,
+    resultado ENUM('exitoso','fallido','bloqueado','solicitado') NOT NULL,
+    usuario_id INT UNSIGNED NULL,
+    fecha DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    KEY idx_intentos_correo (correo_hash,tipo,fecha),
+    KEY idx_intentos_ip (ip,tipo,fecha),
+    KEY idx_intentos_fecha (fecha),
+    CONSTRAINT fk_intentos_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS recuperaciones_cuenta (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    usuario_id INT UNSIGNED NOT NULL,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    solicitado DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    expira DATETIME(6) NOT NULL,
+    utilizado DATETIME(6) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_recuperacion_token (token_hash),
+    KEY idx_recuperacion_usuario (usuario_id,expira),
+    CONSTRAINT fk_recuperacion_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

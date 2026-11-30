@@ -1,6 +1,7 @@
 .vscode/
 .idea/
 .env
+/configuracion_correo.php
 .env.*
 !.env.example
 *.log

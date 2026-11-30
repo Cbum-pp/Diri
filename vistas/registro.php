@@ -43,17 +43,17 @@ if (!defined('DIRI_ENTRADA')) {
 
             <p>
                 <label for="nombre">Nombre o nombres</label><br>
-                <input type="text" id="nombre" name="nombre" required maxlength="150" autocomplete="given-name" value="<?= htmlspecialchars($datos['nombre'], ENT_QUOTES, 'UTF-8') ?>">
+                <input type="text" id="nombre" name="nombre" required minlength="3" maxlength="50" autocomplete="given-name" value="<?= htmlspecialchars($datos['nombre'], ENT_QUOTES, 'UTF-8') ?>">
             </p>
 
             <p>
                 <label for="apellido_paterno">Apellido paterno</label><br>
-                <input type="text" id="apellido_paterno" name="apellido_paterno" required maxlength="100" value="<?= htmlspecialchars($datos['apellido_paterno'], ENT_QUOTES, 'UTF-8') ?>">
+                <input type="text" id="apellido_paterno" name="apellido_paterno" required minlength="3" maxlength="50" value="<?= htmlspecialchars($datos['apellido_paterno'], ENT_QUOTES, 'UTF-8') ?>">
             </p>
 
             <p>
                 <label for="apellido_materno">Apellido materno (opcional)</label><br>
-                <input type="text" id="apellido_materno" name="apellido_materno" maxlength="100" value="<?= htmlspecialchars($datos['apellido_materno'], ENT_QUOTES, 'UTF-8') ?>">
+                <input type="text" id="apellido_materno" name="apellido_materno" minlength="3" maxlength="50" value="<?= htmlspecialchars($datos['apellido_materno'], ENT_QUOTES, 'UTF-8') ?>">
             </p>
 
             <p>

@@ -22,9 +22,10 @@ Esta es la versión reconstruida del proyecto, desarrollada con PHP estricto y M
    ```
 
 3. Importar `diri2.sql` desde phpMyAdmin en una instalación nueva, con la base `diri2` vacía. El archivo contiene la estructura, los triggers de auditoría y el catálogo; no contiene cuentas personales ni las auditorías de la instalación original.
-4. Revisar `modelos/Conexion.php`: la configuración local usa MySQL en `127.0.0.1:3306`, base `diri2`, usuario `root` y contraseña vacía. Adaptarla si XAMPP utiliza otras credenciales.
-5. Abrir **http://localhost/DIRI2/**. Si Apache usa otro puerto, incluirlo en la dirección.
-6. Crear una cuenta desde el formulario de registro. Las cuentas nuevas tienen rol `usuario`.
+4. Importar `procedimientos_reportes.sql` en phpMyAdmin. También se puede ejecutar en una base `diri2` ya instalada; crea los procedimientos que utilizan los reportes estadísticos.
+5. Revisar `modelos/Conexion.php`: la configuración local usa MySQL en `127.0.0.1:3306`, base `diri2`, usuario `root` y contraseña vacía. Adaptarla si XAMPP utiliza otras credenciales.
+6. Abrir **http://localhost/DIRI2/**. Si Apache usa otro puerto, incluirlo en la dirección.
+7. Crear una cuenta desde el formulario de registro. Las cuentas nuevas tienen rol `usuario`.
 
 Para habilitar un administrador en tu propia instalación, después de registrar su cuenta, ejecutar en phpMyAdmin sustituyendo el correo:
 
@@ -65,12 +66,12 @@ DIRI2/
   diri2.sql          Estructura y catálogo para una instalación nueva
 ```
 
-La base contiene diez tablas: `usuarios`, `tramites`, `documentos`, `tramite_documentos`, `gestiones`, `gestion_dependencias`, `establecimientos`, `gestion_establecimientos`, `horarios` y `auditorias`.
+La base contiene doce tablas: `usuarios`, `tramites`, `documentos`, `tramite_documentos`, `gestiones`, `gestion_dependencias`, `establecimientos`, `gestion_establecimientos`, `horarios`, `auditorias`, `intentos_acceso` y `recuperaciones_cuenta`.
 
 ## Validaciones y seguridad
 
 - **Validaciones:** `controladores/UsuarioController.php`, método `registro()`: nombres, correo, longitud de contraseña, confirmación y correo duplicado. El servidor rechaza entradas inválidas aunque se evite la validación HTML.
-- **Datos personales:** nombres y apellidos admiten letras, espacios, guiones y apóstrofes; el apellido materno es opcional. Se rechazan tipos de entrada incorrectos y textos con codificación inválida.
+- **Datos personales:** nombre y apellidos admiten letras, espacios, guiones y apóstrofes; cada campo requiere al menos tres letras y admite hasta 50 caracteres. El apellido materno es opcional.
 - **Inicio de sesión:** correo válido, contraseña obligatoria, verificación del hash y cuenta activa. Las credenciales incorrectas y las cuentas inactivas reciben un mensaje general. Al iniciar sesión se renuevan el identificador de sesión y el token CSRF.
 - **Eliminación de usuarios:** el administrador selecciona una cuenta y confirma la acción. El servidor exige POST, CSRF válido, confirmación explícita e identificador válido. Vuelve a comprobar el permiso del responsable dentro de una transacción, impide la eliminación de la propia cuenta y conserva al menos un administrador activo. La cuenta queda inactiva y el trigger registra el cambio.
 - **Sesiones existentes:** cada solicitud protegida consulta el estado y el rol actuales en la base de datos; una cuenta desactivada pierde acceso aunque conserve una sesión anterior.
@@ -79,6 +80,41 @@ La base contiene diez tablas: `usuarios`, `tramites`, `documentos`, `tramite_doc
 - **Estructuras de datos:** `modelos/Recorrido.php` usa arreglos asociativos para documentos y gestiones, matrices de distancias y duraciones, y relaciones de dependencias que representan un grafo dirigido. `explorar()` recorre alternativas de forma recursiva respetando sus requisitos previos.
 - **Persistencia:** `modelos/Usuario.php` utiliza consultas preparadas PDO para insertar y consultar usuarios.
 - **Auditorías:** los triggers de las tablas de negocio registran cambios en `auditorias`. Las contraseñas no se incluyen en el contenido de esas auditorías.
+
+## Acceso y estadísticas
+
+- El inicio de sesión permite cinco verificaciones fallidas por correo en cinco minutos. El sexto intento se bloquea aunque se abra otra sesión. También se limita el número de fallos por IP. El tiempo de bloqueo depende de cuándo caduquen los intentos anteriores.
+- `intentos_acceso` registra los resultados y las fechas en UTC. Los correos se identifican mediante SHA-256 y las contraseñas nunca se guardan en ese registro.
+- En Administración → Reportes estadísticos se consultan los totales actuales de usuarios, trámites y establecimientos, los registros por día y los resultados de acceso del período elegido. El reporte admite descarga CSV e impresión.
+- Los procedimientos `sp_diri2_resumen_catalogo()` y `sp_diri2_intentos_login(desde, hasta)` agrupan los estados del catálogo y los intentos de acceso; `modelos/Estadistica.php` los llama para construir los reportes.
+- En Iniciar sesión → Olvidé mi contraseña se solicita la recuperación. El enlace dura veinte minutos, se utiliza una sola vez y deja de ser válido al solicitar otro. En la base solo se guarda su hash. Al restablecer la contraseña, las sesiones anteriores pierden acceso.
+
+## Correo de recuperación
+
+El archivo privado `configuracion_correo.php` está excluido de Git. Si no existe en una instalación nueva, créalo con esta configuración y completa los datos del remitente:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+return [
+    'habilitado' => true,
+    'host' => 'smtp.gmail.com',
+    'puerto' => 587,
+    'seguridad' => 'tls',
+    'usuario' => 'tu-correo@gmail.com',
+    'clave' => 'TU_CONTRASENA_DE_APLICACION',
+    'remitente' => 'tu-correo@gmail.com',
+    'url_recuperacion' => 'http://localhost/DIRI2/index.php?pagina=restablecer_contrasena',
+];
+```
+
+Para Gmail, activa la verificación en dos pasos y genera una contraseña de aplicación en https://myaccount.google.com/apppasswords. Usa esa clave en `clave`. También puedes suministrarla mediante la variable de entorno `DIRI_SMTP_PASSWORD`, como está preparado en el archivo local. Ajusta la URL al puerto y carpeta de la instalación; en un servidor público utiliza HTTPS. No publiques las credenciales.
+
+El envío permanece desactivado hasta configurar un remitente real. La pantalla informa cuando falta la configuración. Después de activarlo, comprueba la llegada del mensaje y revisa el correo no deseado. Los fallos de entrega se registran sin contraseñas ni tokens en el registro de PHP.
+
+Los enlaces `localhost` deben abrirse en el equipo donde corre XAMPP. Para abrirlos desde otro dispositivo se necesita una dirección accesible hacia esa instalación.
 
 ## Integrantes
 

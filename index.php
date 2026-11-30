@@ -13,7 +13,6 @@ session_set_cookie_params([
     'httponly' => true,
     'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
     'samesite' => 'Lax',
-    // Ruta de la carpeta donde está index.php, sea cual sea su nombre (DIRI, DIRI2, etc.).
     'path' => rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/index.php')), '/') . '/',
 ]);
 session_start();
@@ -33,6 +32,7 @@ require_once __DIR__ . '/controladores/EstablecimientoController.php';
 require_once __DIR__ . '/controladores/GestionController.php';
 require_once __DIR__ . '/controladores/HorarioController.php';
 require_once __DIR__ . '/controladores/RecorridoController.php';
+require_once __DIR__ . '/controladores/EstadisticaController.php';
 
 $pagina = $_GET['pagina'] ?? 'inicio';
 
@@ -62,6 +62,22 @@ try {
         case 'login':
             $controlador = new UsuarioController();
             $controlador->login();
+            break;
+
+        case 'recuperar_cuenta':
+            (new UsuarioController())->recuperarCuenta();
+            break;
+
+        case 'restablecer_contrasena':
+            (new UsuarioController())->restablecerContrasena();
+            break;
+
+        case 'estadisticas':
+            (new EstadisticaController())->index();
+            break;
+
+        case 'auditorias':
+            (new EstadisticaController())->auditorias();
             break;
 
         case 'panel':

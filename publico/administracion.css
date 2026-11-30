@@ -27,3 +27,30 @@ td a { display: inline-block; margin: 0 8px 5px 0; font-weight: 600; }
     .opciones-cuenta { grid-template-columns: 1fr; }
     th, td { padding: 14px; min-width: 120px; }
 }
+
+.estadisticas { max-width: 1120px; margin-inline: auto; }
+.estadisticas-totales { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-block: 1.5rem; }
+.estadistica-tarjeta { padding: 1.25rem; border: 1px solid #b8cfc4; border-radius: 14px; background: #f5fbf7; color: #173b2c; }
+.estadistica-numero { display: block; font-size: 2.25rem; margin-block: .5rem; }
+.filtro-estadisticas { display: flex; align-items: end; gap: .8rem; flex-wrap: wrap; margin-block: 1.5rem; }
+.filtro-estadisticas label { display: grid; gap: .3rem; }
+.estadisticas-tabla { overflow-x: auto; margin-block: 1rem 2rem; }
+.estadisticas table { width: 100%; border-collapse: collapse; }
+.estadisticas th, .estadisticas td { text-align: left; padding: .8rem; border-bottom: 1px solid #ccd8d1; }
+.estadisticas meter { width: 100%; min-width: 100px; height: 1.3rem; accent-color: #24744d; }
+.grafico-panel { margin-block: 20px 30px; padding: 20px; border: 1px solid #ccd8d1; border-radius: 12px; background: #fff; }
+.grafico-panel h3 { margin-top: 0; }
+.grafico-barras { display: flex; align-items: stretch; gap: 8px; min-height: 230px; overflow-x: auto; padding: 12px 4px 4px; border-bottom: 1px solid #aabbb0; }
+.grafico-barra-grupo { display: grid; grid-template-rows: 24px 1fr 24px; flex: 0 0 42px; min-height: 200px; text-align: center; }
+.grafico-barra-valor, .grafico-barra-etiqueta { color: #526458; font-size: 11px; line-height: 20px; white-space: nowrap; }
+.grafico-barra-fondo { display: flex; align-items: flex-end; justify-content: center; min-height: 140px; background: linear-gradient(to top, #edf3ee 1px, transparent 1px) 0 0 / 100% 25%; }
+.grafico-barra { display: block; width: 24px; min-height: 2px; border-radius: 5px 5px 0 0; background: #24744d; }
+.grafico-barras-resultados { justify-content: center; gap: 32px; }
+.grafico-barras-resultados .grafico-barra-grupo { flex-basis: 90px; }
+.grafico-barras-resultados .grafico-barra { background: #bd653d; }
+@media print {
+    .estadisticas .filtro-estadisticas, .navegacion-pantalla, .site-header, .site-footer, body > header { display: none; }
+    .estadisticas-tabla { overflow: visible; }
+    .estadistica-tarjeta, .estadisticas tr { break-inside: avoid; }
+    .estadisticas { max-width: none; padding: 0; }
+}

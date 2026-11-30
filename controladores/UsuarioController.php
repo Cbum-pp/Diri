@@ -3,12 +3,10 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../modelos/Usuario.php';
+require_once __DIR__ . '/../modelos/Acceso.php';
 
 final class UsuarioController
 {
-    private const MAX_INTENTOS_LOGIN = 5;
-    private const SEGUNDOS_BLOQUEO_LOGIN = 300;
-
     public function registro(): void
     {
         $errores = [];
@@ -33,16 +31,16 @@ final class UsuarioController
                     }
                 }
 
-                if (!$this->nombreValido($datos['nombre'], 150)) {
-                    $errores[] = 'Escribe un nombre de hasta 150 caracteres, usando letras, espacios, guiones o apóstrofes.';
+                if (!$this->nombreValido($datos['nombre'], 50)) {
+                    $errores[] = 'Escribe un nombre con al menos 3 letras y un máximo de 50 caracteres.';
                 }
 
-                if (!$this->nombreValido($datos['apellido_paterno'], 100)) {
-                    $errores[] = 'Escribe un apellido paterno válido de hasta 100 caracteres.';
+                if (!$this->nombreValido($datos['apellido_paterno'], 50)) {
+                    $errores[] = 'Escribe un apellido paterno con al menos 3 letras y un máximo de 50 caracteres.';
                 }
 
-                if ($datos['apellido_materno'] !== '' && !$this->nombreValido($datos['apellido_materno'], 100)) {
-                    $errores[] = 'El apellido materno debe contener letras y admitir hasta 100 caracteres.';
+                if ($datos['apellido_materno'] !== '' && !$this->nombreValido($datos['apellido_materno'], 50)) {
+                    $errores[] = 'El apellido materno debe tener al menos 3 letras y un máximo de 50 caracteres.';
                 }
 
                 if (strlen($datos['correo']) > 254 || !filter_var($datos['correo'], FILTER_VALIDATE_EMAIL)) {
@@ -92,30 +90,35 @@ final class UsuarioController
             $correo = strtolower(trim($this->campo('correo')));
             $contrasena = $this->campo('contrasena');
 
-            $segundosBloqueo = $this->segundosDeBloqueo();
-
             if (!$this->csrfValido()) {
                 http_response_code(403);
                 $errores[] = 'La sesión del formulario venció. Vuelve a enviarlo.';
-            } elseif ($segundosBloqueo > 0) {
-                http_response_code(429);
-                header('Retry-After: ' . $segundosBloqueo);
-                $errores[] = 'Demasiados intentos fallidos. Espera ' . (int) ceil($segundosBloqueo / 60) . ' minuto(s) antes de volver a intentarlo.';
-            } elseif (strlen($correo) > 254 || !filter_var($correo, FILTER_VALIDATE_EMAIL) || $contrasena === '' || strlen($contrasena) > 72 || str_contains($contrasena, "\0")) {
+            } elseif (!is_string($_POST['correo'] ?? null) || !is_string($_POST['contrasena'] ?? null)
+                || strlen($correo) > 254 || !filter_var($correo, FILTER_VALIDATE_EMAIL)
+                || !mb_check_encoding($contrasena, 'UTF-8') || $contrasena === ''
+                || strlen($contrasena) > 72 || str_contains($contrasena, "\0")) {
                 http_response_code(422);
                 $errores[] = 'Revisa el correo y la contraseña.';
             } else {
-                $modelo = new Usuario();
-                $usuario = $modelo->buscarPorCorreo($correo);
+                $acceso = (new Acceso())->intentarIngreso($correo, $_SERVER['REMOTE_ADDR'] ?? '', static function () use ($correo, $contrasena): ?array {
+                    $usuario = (new Usuario())->buscarPorCorreo($correo);
+                    $hash = $usuario['contrasena'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+                    $valido = password_verify($contrasena, $hash);
+                    return $valido && $usuario !== null && $usuario['estado'] === 'activo' ? $usuario : null;
+                });
+                $usuario = $acceso['usuario'];
 
-                if ($usuario === null || !password_verify($contrasena, $usuario['contrasena']) || $usuario['estado'] !== 'activo') {
-                    $this->registrarIntentoFallido();
+                if ($acceso['espera'] > 0) {
+                    http_response_code(429);
+                    header('Retry-After: ' . $acceso['espera']);
+                    $errores[] = 'Alcanzaste el límite de intentos. Espera cinco minutos antes de volver a intentar.';
+                } elseif ($usuario === null) {
                     http_response_code(401);
-                    $errores[] = 'No se pudo iniciar sesión con esos datos.';
+                    $errores[] = 'No se pudo iniciar sesión con esos datos. Intentos restantes: ' . $acceso['restantes'] . '.';
                 } else {
-                    unset($_SESSION['login_intentos'], $_SESSION['login_bloqueado_hasta']);
                     session_regenerate_id(true);
                     $_SESSION['usuario_id'] = (int) $usuario['id'];
+                    $_SESSION['version_acceso'] = hash('sha256', $usuario['contrasena']);
                     $_SESSION['csrf'] = bin2hex(random_bytes(32));
 
                     header('Location: index.php?pagina=panel', true, 303);
@@ -177,6 +180,7 @@ final class UsuarioController
 
                 if ($errores === []) {
                     $modelo->cambiarContrasena((int) $usuario['id'], $nueva);
+                    $_SESSION['version_acceso'] = hash('sha256', (string) $modelo->obtenerHashContrasena((int) $usuario['id']));
                     session_regenerate_id(true);
                     $_SESSION['csrf'] = bin2hex(random_bytes(32));
                     $_SESSION['mensaje_panel'] = 'Tu contraseña fue actualizada.';
@@ -320,6 +324,7 @@ final class UsuarioController
     {
         return $valor !== '' && mb_check_encoding($valor, 'UTF-8')
             && mb_strlen($valor, 'UTF-8') <= $maximo
+            && preg_match_all('/\p{L}/u', $valor) >= 3
             && preg_match("/\A[\p{L}\p{M}]+(?:[ '\x{2019}-][\p{L}\p{M}]+)*\z/u", $valor) === 1;
     }
 
@@ -335,8 +340,10 @@ final class UsuarioController
         $usuario = $modelo->buscarPorId($usuarioId);
 
 
-        if ($usuario === null || $usuario['estado'] !== 'activo') {
-            unset($_SESSION['usuario_id']);
+        if ($usuario === null || $usuario['estado'] !== 'activo'
+            || !is_string($_SESSION['version_acceso'] ?? null)
+            || !hash_equals($usuario['version_acceso'], $_SESSION['version_acceso'])) {
+            unset($_SESSION['usuario_id'], $_SESSION['version_acceso']);
             session_regenerate_id(true);
             $_SESSION['csrf'] = bin2hex(random_bytes(32));
             return null;
@@ -393,40 +400,13 @@ final class UsuarioController
         header('Location: index.php', true, 303);
     }
 
-    /** Segundos que faltan para que termine el bloqueo de inicio de sesión; 0 si no hay bloqueo. */
-    private function segundosDeBloqueo(): int
-    {
-        $hasta = $_SESSION['login_bloqueado_hasta'] ?? 0;
-
-        if (!is_int($hasta) || $hasta <= time()) {
-            unset($_SESSION['login_bloqueado_hasta']);
-            return 0;
-        }
-
-        return $hasta - time();
-    }
-
-    private function registrarIntentoFallido(): void
-    {
-        $intentos = $_SESSION['login_intentos'] ?? 0;
-        $intentos = (is_int($intentos) ? $intentos : 0) + 1;
-
-        if ($intentos >= self::MAX_INTENTOS_LOGIN) {
-            $_SESSION['login_bloqueado_hasta'] = time() + self::SEGUNDOS_BLOQUEO_LOGIN;
-            $intentos = 0;
-        }
-
-        $_SESSION['login_intentos'] = $intentos;
-    }
-
-    /**
-     * Reglas de contraseña compartidas por el registro y el cambio de contraseña.
-     *
-     * @return list<string> mensajes de error; vacío si la contraseña es válida
-     */
     private function validarContrasena(string $contrasena, string $confirmacion): array
     {
         $errores = [];
+
+        if (!mb_check_encoding($contrasena, 'UTF-8')) {
+            return ['La contraseña contiene un carácter inválido.'];
+        }
 
         if (mb_strlen($contrasena, 'UTF-8') < 8) {
             $errores[] = 'La contraseña debe tener al menos 8 caracteres.';
@@ -452,6 +432,72 @@ final class UsuarioController
         $valor = $_POST[$nombre] ?? '';
 
         return is_string($valor) ? $valor : '';
+    }
+
+    public function recuperarCuenta(): void
+    {
+        header('Referrer-Policy: no-referrer');
+        $errores = [];
+        $correo = '';
+        $enviado = false;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $correo = strtolower(trim($this->campo('correo')));
+            if (!$this->csrfValido()) {
+                http_response_code(403);
+                $errores[] = 'La sesión del formulario venció. Vuelve a intentarlo.';
+            } elseif (!is_string($_POST['correo'] ?? null) || strlen($correo) > 254 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+                http_response_code(422);
+                $errores[] = 'Escribe un correo electrónico válido.';
+            } else {
+                try {
+                    (new Acceso())->solicitarRecuperacion($correo, $_SERVER['REMOTE_ADDR'] ?? '');
+                    $enviado = true;
+                } catch (DomainException $error) {
+                    http_response_code($error->getCode());
+                    $errores[] = $error->getMessage();
+                }
+            }
+        }
+        require __DIR__ . '/../vistas/recuperar_cuenta.php';
+    }
+
+    public function restablecerContrasena(): void
+    {
+        header('Referrer-Policy: no-referrer');
+        $errores = [];
+        $entrada = $_SERVER['REQUEST_METHOD'] === 'POST' ? ($_POST['token'] ?? '') : ($_GET['token'] ?? '');
+        $token = is_string($entrada) ? $entrada : '';
+        $modelo = new Acceso();
+        $valido = $modelo->tokenValido($token);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$this->csrfValido()) {
+            http_response_code(403);
+            $errores[] = 'La sesión del formulario venció. Vuelve a intentarlo.';
+        } elseif (!$valido) {
+            http_response_code(422);
+            $errores[] = 'El enlace no es válido, ya se utilizó o venció. Solicita uno nuevo.';
+        } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $nueva = $this->campo('contrasena');
+            $confirmacion = $this->campo('confirmacion');
+            $errores = $this->validarContrasena($nueva, $confirmacion);
+            if (!is_string($_POST['contrasena'] ?? null) || !is_string($_POST['confirmacion'] ?? null)) {
+                $errores[] = 'Los campos deben contener texto.';
+            }
+            if ($errores === []) {
+                try {
+                    $modelo->restablecer($token, $nueva);
+                    unset($_SESSION['usuario_id'], $_SESSION['version_acceso']);
+                    session_regenerate_id(true);
+                    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+                    $_SESSION['mensaje'] = 'Tu contraseña fue restablecida. Inicia sesión con la nueva contraseña.';
+                    header('Location: index.php?pagina=login', true, 303);
+                    return;
+                } catch (DomainException $error) {
+                    $errores[] = $error->getMessage();
+                }
+            }
+            http_response_code(422);
+        }
+        require __DIR__ . '/../vistas/restablecer_contrasena.php';
     }
 
     private function csrfValido(): bool

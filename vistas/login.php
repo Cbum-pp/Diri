@@ -30,6 +30,7 @@ if (!defined('DIRI_ENTRADA')) {
             <a class="boton siguiente" href="index.php?pagina=registro">Crear cuenta <span aria-hidden="true">→</span></a>
         </nav>
         <p class="introduccion-pagina">Qué bueno verte de nuevo. Ingresa a tu cuenta de DIRI.</p>
+        <p><a href="index.php?pagina=recuperar_cuenta">Olvidé mi contraseña</a></p>
         <?php if ($mensaje !== ''): ?>
             <p role="status"><?= htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8') ?></p>
         <?php endif; ?>

@@ -62,7 +62,7 @@ final class Usuario
     public function buscarPorId(int $id): ?array
     {
         $consulta = Conexion::obtener()->prepare(
-            'SELECT id, nombre, apellido_paterno, apellido_materno, correo, rol, estado
+            'SELECT id, nombre, apellido_paterno, apellido_materno, correo, rol, estado, SHA2(contrasena,256) AS version_acceso
              FROM usuarios WHERE id = :id LIMIT 1'
         );
         $consulta->execute(['id' => $id]);
