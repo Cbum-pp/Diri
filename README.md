@@ -21,11 +21,10 @@ Esta es la versión reconstruida del proyecto, desarrollada con PHP estricto y M
    git clone https://github.com/anthonycchavez132-del/DIRI.git C:/xampp/htdocs/DIRI2
    ```
 
-3. Importar `diri2.sql` desde phpMyAdmin en una instalación nueva, con la base `diri2` vacía. El archivo contiene la estructura, los triggers de auditoría y el catálogo; no contiene cuentas personales ni las auditorías de la instalación original.
-4. Importar `procedimientos_reportes.sql` en phpMyAdmin. También se puede ejecutar en una base `diri2` ya instalada; crea los procedimientos que utilizan los reportes estadísticos.
-5. Revisar `modelos/Conexion.php`: la configuración local usa MySQL en `127.0.0.1:3306`, base `diri2`, usuario `root` y contraseña vacía. Adaptarla si XAMPP utiliza otras credenciales.
-6. Abrir **http://localhost/DIRI2/**. Si Apache usa otro puerto, incluirlo en la dirección.
-7. Crear una cuenta desde el formulario de registro. Las cuentas nuevas tienen rol `usuario`.
+3. Importar `diri2.sql` desde phpMyAdmin. El archivo crea la base `diri2` con todo lo necesario: estructura, triggers de auditoría, procedimientos de los reportes, las tablas de búsquedas y consultas, el catálogo de trámites y los datos de uso, cuentas y auditorías. No se requiere ningún otro archivo.
+4. Revisar `modelos/Conexion.php`: la configuración local usa MySQL en `127.0.0.1:3306`, base `diri2`, usuario `root` y contraseña vacía. Adaptarla si XAMPP utiliza otras credenciales.
+5. Abrir **http://localhost/DIRI2/**. Si Apache usa otro puerto, incluirlo en la dirección.
+6. Crear una cuenta desde el formulario de registro. Las cuentas nuevas tienen rol `usuario`.
 
 Para habilitar un administrador en tu propia instalación, después de registrar su cuenta, ejecutar en phpMyAdmin sustituyendo el correo:
 

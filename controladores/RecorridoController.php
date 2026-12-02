@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../modelos/Recorrido.php';
+require_once __DIR__ . '/../modelos/Consulta.php';
 
 final class RecorridoController
 {
@@ -30,6 +31,14 @@ final class RecorridoController
 
             try {
                 $contexto = (new Recorrido())->contexto($id);
+
+                if (isset($_GET['tramite_id'])) {
+                    try {
+                        $usuarioId = $_SESSION['usuario_id'] ?? null;
+                        (new Consulta())->registrarConsulta($id, is_int($usuarioId) ? $usuarioId : null);
+                    } catch (Throwable) {
+                    }
+                }
             } catch (DomainException $error) {
                 http_response_code(422);
                 $errores[] = $error->getMessage();

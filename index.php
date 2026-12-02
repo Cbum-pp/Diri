@@ -116,6 +116,10 @@ try {
             $controlador->formulario();
             break;
 
+        case 'tramites_similares':
+            (new TramiteController())->similares();
+            break;
+
         case 'guardar_tramite':
             $controlador = new TramiteController();
             $controlador->guardar();

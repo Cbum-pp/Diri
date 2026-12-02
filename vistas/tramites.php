@@ -15,7 +15,7 @@ if (!defined('DIRI_ENTRADA')) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Trámites | DIRI</title>
     <link rel="stylesheet" href="publico/estilos.css?v=3">
-    <link rel="stylesheet" href="publico/formularios.css?v=1">
+    <link rel="stylesheet" href="publico/formularios.css?v=5">
     <?php if ($esAdministrador): ?>
         <link rel="stylesheet" href="publico/administracion.css?v=1">
     <?php else: ?>
@@ -61,6 +61,9 @@ if (!defined('DIRI_ENTRADA')) {
             <p role="status"><?= $busqueda === '' ? 'Actualmente no hay trámites disponibles.' : 'No se encontraron trámites para esa búsqueda.' ?></p>
         <?php else: ?>
             <p>Resultados encontrados <?= count($tramites) ?></p>
+            <?php if ($busqueda !== '' && in_array('similar', array_column($tramites, 'coincidencia'), true)): ?>
+                <p class="aviso-busqueda" role="status">Trámites relacionados con «<?= htmlspecialchars($busqueda, ENT_QUOTES, 'UTF-8') ?>»</p>
+            <?php endif; ?>
             <?php if (!$esAdministrador): ?>
                 <div class="catalogo">
                     <?php foreach ($tramites as $indice => $tramite): ?>

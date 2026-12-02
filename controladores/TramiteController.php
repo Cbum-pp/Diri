@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../modelos/Tramite.php';
 require_once __DIR__ . '/../modelos/Documento.php';
+require_once __DIR__ . '/../modelos/Consulta.php';
 require_once __DIR__ . '/UsuarioController.php';
 
 final class TramiteController
@@ -23,6 +24,14 @@ final class TramiteController
         $esAdministrador = $usuario !== null && $usuario['rol'] === 'administrador';
         $modelo = new Tramite();
         $tramites = $modelo->listar($busqueda, $esAdministrador);
+
+        if ($busqueda !== '') {
+            try {
+                (new Consulta())->registrarBusqueda($busqueda, count($tramites), $usuario['id'] ?? null);
+            } catch (Throwable) {
+            }
+        }
+
         $mensaje = $_SESSION['mensaje_tramites'] ?? '';
         unset($_SESSION['mensaje_tramites']);
 
@@ -50,6 +59,12 @@ final class TramiteController
             http_response_code(400);
             echo 'Indica el trámite que quieres editar.';
             return;
+        }
+
+        $sugerido = $_GET['nombre'] ?? '';
+
+        if (!isset($_GET['id']) && is_string($sugerido)) {
+            $datos['nombre'] = mb_substr(trim($sugerido), 0, 200, 'UTF-8');
         }
 
         if (isset($_GET['id'])) {
@@ -83,6 +98,29 @@ final class TramiteController
         require __DIR__ . '/../vistas/formulario_tramite.php';
     }
 
+    public function similares(): void
+    {
+        header('Content-Type: application/json; charset=UTF-8');
+        $usuario = (new UsuarioController())->usuarioActual();
+
+        if ($usuario === null || $usuario['rol'] !== 'administrador') {
+            http_response_code(403);
+            echo '[]';
+            return;
+        }
+
+        $texto = $_GET['texto'] ?? '';
+
+        if (!is_string($texto) || mb_strlen($texto, 'UTF-8') > 200) {
+            http_response_code(400);
+            echo '[]';
+            return;
+        }
+
+        $excluir = isset($_GET['excluir']) ? $this->idValido($_GET['excluir']) : null;
+        echo json_encode((new Tramite())->similares($texto, $excluir), JSON_UNESCAPED_UNICODE);
+    }
+
     public function guardar(): void
     {
         if (!$this->exigirPost() || !(new UsuarioController())->exigirAdministrador()) {
@@ -113,6 +151,11 @@ final class TramiteController
             $errores[] = 'El formulario venció. Revisa los datos y vuelve a guardarlo.';
         } else {
             $errores = $this->validar($datos);
+
+            if ($errores === [] && (new Tramite())->existeNombre($datos['nombre'], $id)) {
+                $errores[] = 'Ya existe un trámite con ese nombre. Edítalo o usa un nombre distinto.';
+            }
+
             $requisitos = $this->leerRequisitos($errores);
 
             if ($errores === []) {
@@ -241,12 +284,12 @@ final class TramiteController
     {
         $errores = [];
 
-        if ($datos['nombre'] === '' || mb_strlen($datos['nombre'], 'UTF-8') > 200) {
-            $errores[] = 'Escribe un nombre de hasta 200 caracteres.';
+        if (mb_strlen($datos['nombre'], 'UTF-8') < 5 || mb_strlen($datos['nombre'], 'UTF-8') > 200) {
+            $errores[] = 'Escribe un nombre de entre 5 y 200 caracteres.';
         }
 
-        if ($datos['descripcion'] === '' || mb_strlen($datos['descripcion'], 'UTF-8') > 5000) {
-            $errores[] = 'Escribe una descripción de hasta 5000 caracteres.';
+        if (mb_strlen($datos['descripcion'], 'UTF-8') < 20 || mb_strlen($datos['descripcion'], 'UTF-8') > 5000) {
+            $errores[] = 'Escribe una descripción de entre 20 y 5000 caracteres.';
         }
 
         if (!in_array($datos['estado'], ['activo', 'inactivo'], true)) {

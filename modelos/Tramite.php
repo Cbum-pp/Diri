@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/Conexion.php';
+require_once __DIR__ . '/BuscadorTramites.php';
 
 final class Tramite
 {
@@ -15,14 +16,6 @@ final class Tramite
             $condiciones[] = "estado = 'activo'";
         }
 
-        if ($busqueda !== '') {
-
-            $texto = strtr($busqueda, ['!' => '!!', '%' => '!%', '_' => '!_']);
-            $condiciones[] = "(nombre LIKE :nombre ESCAPE '!' OR descripcion LIKE :descripcion ESCAPE '!')";
-            $parametros['nombre'] = '%' . $texto . '%';
-            $parametros['descripcion'] = '%' . $texto . '%';
-        }
-
         $sql = 'SELECT id, nombre, descripcion, fuente_url, fecha_verificacion, estado
                 FROM tramites';
 
@@ -33,8 +26,13 @@ final class Tramite
         $sql .= ' ORDER BY nombre, id';
         $consulta = Conexion::obtener()->prepare($sql);
         $consulta->execute($parametros);
+        $tramites = $consulta->fetchAll();
 
-        return $consulta->fetchAll();
+        if ($busqueda === '') {
+            return $tramites;
+        }
+
+        return (new BuscadorTramites())->buscar($tramites, $busqueda);
     }
 
     public function buscarPorId(int $id): ?array
@@ -47,6 +45,70 @@ final class Tramite
         $tramite = $consulta->fetch();
 
         return $tramite === false ? null : $tramite;
+    }
+
+    public function existeNombre(string $nombre, ?int $excluirId): bool
+    {
+        $consulta = Conexion::obtener()->prepare(
+            'SELECT COUNT(*) FROM tramites WHERE nombre = :nombre AND (:excluir IS NULL OR id <> :excluir_id)'
+        );
+        $consulta->execute(['nombre' => $nombre, 'excluir' => $excluirId, 'excluir_id' => $excluirId]);
+
+        return (int) $consulta->fetchColumn() > 0;
+    }
+
+    public function similares(string $texto, ?int $excluirId): array
+    {
+        $normalizar = static function (string $valor): string {
+            $valor = mb_strtolower(trim($valor), 'UTF-8');
+            $valor = strtr($valor, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+
+            return trim((string) preg_replace('/[^a-z0-9]+/', ' ', $valor));
+        };
+        $palabras = static function (string $valor): array {
+            return array_values(array_unique(array_filter(
+                explode(' ', $valor),
+                static fn(string $palabra): bool => strlen($palabra) >= 4
+            )));
+        };
+
+        $buscado = $normalizar($texto);
+
+        if (strlen($buscado) < 4) {
+            return [];
+        }
+
+        $tokensBuscados = $palabras($buscado);
+        $resultados = [];
+        $filas = Conexion::obtener()->query('SELECT id, nombre, estado FROM tramites')->fetchAll();
+
+        foreach ($filas as $fila) {
+            if ($excluirId !== null && (int) $fila['id'] === $excluirId) {
+                continue;
+            }
+
+            $existente = $normalizar($fila['nombre']);
+            $puntaje = 0.0;
+
+            if ($existente === $buscado) {
+                $puntaje = 1.0;
+            } elseif (str_contains($existente, $buscado) || str_contains($buscado, $existente)) {
+                $puntaje = 0.9;
+            } else {
+                $tokensExistentes = $palabras($existente);
+                $union = count(array_unique(array_merge($tokensBuscados, $tokensExistentes)));
+                $comunes = count(array_intersect($tokensBuscados, $tokensExistentes));
+                $puntaje = $union > 0 ? $comunes / $union : 0.0;
+            }
+
+            if ($puntaje >= 0.5) {
+                $resultados[] = ['id' => (int) $fila['id'], 'nombre' => $fila['nombre'], 'estado' => $fila['estado'], 'puntaje' => $puntaje];
+            }
+        }
+
+        usort($resultados, static fn(array $a, array $b): int => $b['puntaje'] <=> $a['puntaje']);
+
+        return array_slice($resultados, 0, 3);
     }
 
     public function requisitos(int $id): array

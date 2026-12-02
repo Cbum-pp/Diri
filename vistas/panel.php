@@ -42,8 +42,8 @@ if (!defined('DIRI_ENTRADA')) {
             <a href="index.php?pagina=preparar_recorrido">Preparar recorrido</a>
             <?php if ($usuario['rol'] === 'administrador'): ?>
                 <a href="index.php?pagina=usuarios">Administrar usuarios</a>
-                <a href="index.php?pagina=estadisticas">Reportes estadísticos</a>
-                <a href="index.php?pagina=auditorias">Consultar auditorías</a>
+                <a href="index.php?pagina=estadisticas">Estadísticas de consulta</a>
+                <a href="index.php?pagina=auditorias">Auditorías y reportes de seguridad</a>
                 <a href="index.php?pagina=nuevo_tramite">Crear trámite</a>
                 <a href="index.php?pagina=documentos">Administrar documentos</a>
                 <a href="index.php?pagina=establecimientos">Administrar establecimientos</a>
